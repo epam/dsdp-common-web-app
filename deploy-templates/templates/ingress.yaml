@@ -1,0 +1,42 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- $kongIngressClassName := $portal.kong.ingressClassName }}
+{{- range $route := $portal.kong.routes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $portal.fullname }}-{{ $route.name }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+  annotations:
+    konghq.com/preserve-host: {{ $route.preserveHost | default $portal.kong.defaultPreserveHost | quote }}
+    konghq.com/protocols: 'http,https'
+    konghq.com/strip-path: {{ $route.stripPath | default $portal.kong.defaultStripPath | quote }}
+    {{- if $route.allowedHttpMethods }}
+    {{- $methods := list }}
+    {{- range $route.allowedHttpMethods }}
+    {{- $methods = append $methods . }}
+    {{- end }}
+    konghq.com/methods: {{ $methods | join "," | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $kongIngressClassName }}
+  rules:
+  - host: {{ template "common-web-app.hostname" (dict "root" $ "portal" $portal) }}
+    http:
+      paths:
+        {{- if $route.pathPrefixDisabled }}
+        - path: {{ $route.path }}
+        {{- else }}
+        - path: {{ printf "%s%s" ($route.pathPrefix | default $portal.kong.defaultPathPrefix) $route.path }}
+        {{- end }}
+          pathType: ImplementationSpecific
+          backend:
+            service:
+              name: {{ template "common-web-app.service.name" (dict "root" $ "route" $route "portal" $portal) }}
+              port:
+                number: {{ template "common-web-app.service.port" (dict "root" $ "route" $route "portal" $portal) }}
+{{- end }}
+{{- end }}
+{{- end }}

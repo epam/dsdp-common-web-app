@@ -1,0 +1,2037 @@
+adminPortal:
+  container:
+    livenessProbe: |
+      httpGet:
+        path: /
+        port: {{ $.Values.nginx.port }}
+        httpHeaders:
+          - name: X-B3-Sampled
+            value: "0"
+      failureThreshold: 10
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      successThreshold: 1
+      timeoutSeconds: 5
+    readinessProbe: |
+      httpGet:
+        path: /
+        port: {{ $.Values.nginx.port }}
+        httpHeaders:
+          - name: X-B3-Sampled
+            value: "0"
+      failureThreshold: 30
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      successThreshold: 1
+      timeoutSeconds: 1
+    resources:
+      limits: {}
+      requests: {}
+    securityContext:
+      runAsUser: 101
+
+citizenPortal:
+  container:
+    livenessProbe: |
+      httpGet:
+        path: /
+        port: {{ $.Values.nginx.port }}
+        httpHeaders:
+          - name: X-B3-Sampled
+            value: "0"
+      failureThreshold: 10
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      successThreshold: 1
+      timeoutSeconds: 5
+    readinessProbe: |
+      httpGet:
+        path: /
+        port: {{ $.Values.nginx.port }}
+        httpHeaders:
+          - name: X-B3-Sampled
+            value: "0"
+      failureThreshold: 30
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      successThreshold: 1
+      timeoutSeconds: 1
+    resources:
+      limits: {}
+      requests: {}
+    securityContext:
+      runAsUser: 101
+
+configMaps:
+  - mountPath: '{{ .Values.nginx.webroot }}/environment.js'
+    name: 'environment-js'
+    subPath: environment.js
+  - mountPath: '{{ .Values.nginx.webroot }}/registry-environment.js'
+    name: 'registry-environment-js'
+    subPath: registry-environment.js
+  - mountPath: '{{ .Values.nginx.webroot }}/registry-settings.js'
+    name: 'registry-settings-js'
+    subPath: registry-settings.js
+  - mountPath: '{{ .Values.nginx.webroot }}/notification-blacklist-configuration.js'
+    name: 'notification-blacklist-configuration'
+    subPath: notification-blacklist-configuration.js
+
+aiChat:
+  # -- "Ask AI" chat widget of the citizen portal (backend: ddm-support-service /api/chat).
+  # Rendered into the citizen `environment.js` as `aiChatMode` (a string: the ConfigMap template
+  # drops booleans and maps). single: every question is answered on its own (Ian Botan b2b);
+  # conversation: the assistant keeps the context and can show the citizen's documents (needs
+  # ddm-support-service with aiSupport.jatter.enabled). Absent: single.
+  citizen:
+    mode: single
+
+dashboards:
+  # -- Enables the Dashboards section of the officer portal (Redash dashboards rendered by the portal
+  # through the dashboards BFF, Kong routes `/officer/dashboards` and `/officer/api/dashboards`).
+  # Sets `dashboardsEnabled` in the officer `environment.js`; when `false` or absent the portal shows the legacy Reports page.
+  enabled: false
+
+digitalDocuments:
+  maxFileSize: 30MB
+  maxTotalFileSize: 30MB
+
+# Public URL of the CMS (e.g. Strapi) admin UI; injected as ENVIRONMENT_VARIABLES.cmsAdminLink for the admin portal ConfigMap only. Override per environment in GitOps.
+cmsAdmin:
+  url: ""
+
+dnsPolicy: ClusterFirst
+
+dnsWildcard: example.com
+
+environmentJs:
+  digitalDocumentsMaxFileSize: '{{- .Values.digitalDocuments.maxFileSize }}'
+  digitalDocumentsMaxTotalFileSize: '{{- .Values.digitalDocuments.maxTotalFileSize }}'
+  emailBlacklist: []
+  language: '{{ .Values.global.language }}'
+  region: '{{ .Values.global.region }}'
+
+fullnameOverride: common-web-app
+
+global:
+  cicdTool:
+    name: "tekton"
+  connectSourceList: []
+  deploymentMode: null
+  imagePullSecrets: []
+  i18nRegulationBundlePath: "configmap:registry-regulation-i18n-bundle"
+  language: "en"
+  region: "global"
+  supportedLanguages:
+    - "en"
+
+istio:
+  ingressGatewayPort: 443
+
+image:
+  pullPolicy: Always
+  pullSecrets:
+    - regcred
+  repository: common-web-app
+  tag: latest
+  digest: ""
+
+keycloak:
+  host: platform-keycloak:8080
+
+kong:
+  plugins:
+    cors:
+      name: portals-cors-plugin
+    rateLimiting:
+      name: rate-limiting
+      enabled: true
+      limitBy: consumer
+      configs:
+        application:
+          enabled: false
+          second: 10
+          minute: 60
+          hour: 1000
+        post:
+          enabled: true
+          minute: 30
+          hour: 250
+        otp:
+          enabled: true
+          minute: 10
+        contact-us-post:
+          enabled: true
+          minute: 100
+        employee-lookup:
+          enabled: true
+          minute: 10
+          hour: 100
+      policy: local
+      faultTolerant: false
+      hideClientHeaders: true
+
+nginx:
+  configName: nginx-config
+  connections: 1024
+  disableCache:
+    cacheControlHeaderValue: "no-cache, no-store, max-age=0, must-revalidate"
+    files:
+      - index.html
+      - environment.js
+      - manifest.json
+      # translations (portal and regulation bundles): new keys must be visible right after a deploy
+      - /locales/.+\.json
+  index: /index.html
+  port: 8080
+  webroot: /usr/share/nginx/html
+  workers: 1
+
+nodeSelector: {}
+
+podSecurityContext:
+  fsGroup: 101
+
+portals:
+  admin:
+    allowedIpList: ""
+    customDns:
+      enabled: false
+    environmentJs:
+      cicdUrl: '{{ template "cicd.url" (dict "root" $) }}'
+      kibanaUrl: https://kibana.{{ .Values.dnsWildcard }}
+      languageServerUrl: 'wss://{{- include "admin-tools.hostname" (dict "root" $) }}/admin/ls'
+      userLoadLogFilter: /app/kibana#/discover?_g=(refreshInterval:(pause:!t,value:0),time:(from:now-2h,mode:quick,to:now))&_a=(columns:!(kubernetes.pod_name,structured.message),filters:!((\'$state\':(store:appState),meta:(alias:!n,disabled:!f,key:kubernetes.container_name,negate:!f,params:(query:publish-users-job,type:phrase),type:phrase,value:publish-users-job),query:(match:(kubernetes.container_name:(query:publish-users-job,type:phrase)))),(\'$state\':(store:appState),meta:(alias:!n,disabled:!f,key:structured.logger,negate:!f,params:!(UserPublisherApplication,com.epam.digital.data.platform.user.service.ValidationService,com.epam.digital.data.platform.user.service.SkippingService,com.epam.digital.data.platform.user.service.UserPublishingService),type:phrases,value:\'UserPublisherApplication,com.epam.digital.data.platform.user.service.ValidationService,com.epam.digital.data.platform.user.service.SkippingService,com.epam.digital.data.platform.user.service.UserPublishingService\'),query:(bool:(minimum_should_match:1,should:!((match_phrase:(structured.logger:UserPublisherApplication)),(match_phrase:(structured.logger:com.epam.digital.data.platform.user.service.ValidationService)),(match_phrase:(structured.logger:com.epam.digital.data.platform.user.service.SkippingService)),(match_phrase:(structured.logger:com.epam.digital.data.platform.user.service.UserPublishingService))))))),interval:auto,query:(language:lucene,query:\'\'),sort:!(\'@timestamp\',asc))
+      vcsUrl: '{{ .Values.vcs.url }}'
+      cmsAdminLink: '{{ .Values.cmsAdmin.url }}'
+      language: 'en'
+    fullname: admin-portal
+    keycloak:
+      realm: admin
+      roles:
+        userManagementRole: user-management
+    kong:
+      defaultPathPrefix: /admin
+      defaultPreserveHost: 'false'
+      defaultStripPath: 'true'
+      ingressClassName: kong-admin-tools
+      ingressName: kong-admin-tools-set-timeouts
+      noPublicOidcApiPlugin: admin-portal-nopublic-api-oidc
+      noPublicOidcPlugin: admin-portal-nopublic-oidc
+      prometheusPlugin: prometheus-kong-admin-tools
+      proxyServiceName: kong-admin-tools-kong-admin-tools-proxy
+      rateLimitingPlugin: application-rate-limiting
+      rateLimitingPluginPost: post-rate-limiting
+      responseTransformerPlugin: admin-portal-response-transformer
+      routes:
+        - name: root
+          path: /
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: '{{ .Values.nginx.port }}'
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: default
+          path: /
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: '{{ .Values.nginx.port }}'
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: home
+          path: /home
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: userinfo
+          path: /api/userinfo
+          proxyPath: /userinfo
+          service:
+            create: true
+            externalName: '{{ .Values.keycloak.host }}'
+            keycloak: true
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+              - additionalParameters:
+                  access_token_header_name: Authorization
+                  bearer_access_token: 'yes'
+                  issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - name: logout
+          path: /logout
+          service:
+            create: true
+            externalName: '{{ .Values.keycloak.host }}'
+            keycloak: true
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
+                  post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}{{ .Values.portals.admin.kong.defaultPathPrefix }}/login"
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - allowedHttpMethods:
+            - GET
+          name: registry-rest-api
+          path: /api/data-factory
+          pathPrefixDisabled: true
+          proxyPath: '{{ .Values.registryRestApi.basePath }}'
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.noPublicOidcApiPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-rest-api
+            type: ClusterIP
+        - name: report-explorer
+          path: /api/report-explorer
+          proxyPath: /reports
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.noPublicOidcApiPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-regulation-management
+            type: ClusterIP
+        - name: registry-regulation-management
+          path: /api/registry-regulation-management
+          proxyPath: /
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.noPublicOidcApiPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-regulation-management
+            type: ClusterIP
+        - name: registry-regulation-management-batch
+          path: /api/registry-regulation-management/batch-loads/users
+          proxyPath: /batch-loads/users
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
+                  realm_roles_required: ['{{ .Values.portals.admin.keycloak.roles.userManagementRole }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-regulation-management
+            type: ClusterIP
+        - name: ddm-language-server
+          path: /ls/groovy
+          proxyPath: /groovy
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.noPublicOidcPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: 8080
+            protocol: http
+            selector:
+              app.kubernetes.io/name: registry-regulation-management
+            type: ClusterIP
+        - name: ddm-language-server-xml
+          path: /ls/xml
+          proxyPath: /xml
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: '{{ .Values.portals.admin.kong.responseTransformerPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.noPublicOidcPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.rateLimitingPlugin }}'
+              - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
+            port: 8080
+            protocol: http
+            selector:
+              app.kubernetes.io/name: registry-regulation-management
+            type: ClusterIP
+      staticOidcPlugin: admin-portal-static-oidc
+    name: admin
+    nginx:
+      businessProcessModelerElementTemplatesConfigMapName: business-process-modeler-element-templates
+      configName: admin-portal-nginx-config
+      disableAccessLog: false
+      logLevel: error
+    path: /admin
+  citizen:
+    customDns:
+      enabled: false
+    environmentJs:
+      # drdp - files are handled by the /documents/{processInstanceId}/{taskId}/... endpoints
+      # dsdp (or an empty one) keeps the /documents/v1alpha endpoints
+      mode: 'drdp'
+      # mode of the AI chat: single | conversation, see aiChat.citizen.mode
+      aiChatMode: '{{ dig "aiChat" "citizen" "mode" "single" .Values.AsMap }}'
+    fullname: citizen-portal
+    keycloak:
+      realm: citizen
+      # realm is named after the previous portal, so it keeps working after the fullname change
+      realmName: mygov-biz-portal
+      # Keycloak client keeps the previous portal name too
+      clientId: mygov-biz-portal
+    kong:
+      # this value not uses at all
+      defaultPathPrefix: /
+      defaultPreserveHost: 'false'
+      defaultStripPath: 'true'
+      ingressClassName: kong
+      ingressName: kong-set-timeouts
+      noPublicOidcApiPlugin: citizen-portal-nopublic-api-oidc
+      noPublicOidcPlugin: citizen-portal-nopublic-oidc
+      preFunctionPlugin: pre-function-kong
+      prometheusPlugin: prometheus-kong
+      proxyCache:
+        ttl: 60
+      proxyCachePlugin: proxy-cache-kong
+      proxyServiceName: kong-kong-proxy
+      rateLimitingPlugin: application-rate-limiting
+      rateLimitingPluginOtp: otp-rate-limiting
+      rateLimitingPluginPost: post-rate-limiting
+      rateLimitingPluginContactUs: contact-us-post-rate-limiting
+      rateLimitingPluginEmployeeLookup: employee-lookup-rate-limiting
+      responseTransformerPlugin: citizen-portal-response-transformer
+      routes:
+        - name: default
+          path: /
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: '{{ .Values.nginx.port }}'
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: process-list
+          path: /process-list
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: card-list
+          path: /card-list
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: notification-list
+          path: /notification-list
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: process-instance-list
+          path: /process-instance-list
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: profile
+          path: /profile
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: userinfo
+          path: /api/userinfo
+          pathPrefixDisabled: true
+          proxyPath: /userinfo
+          service:
+            create: true
+            externalName: '{{ .Values.keycloak.host }}'
+            keycloak: true
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  access_token_header_name: Authorization
+                  bearer_access_token: 'yes'
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - name: logout
+          path: /logout
+          pathPrefixDisabled: true
+          service:
+            create: true
+            externalName: '{{ .Values.keycloak.host }}'
+            keycloak: true
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.citizen) }}/"
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - name: user-task-mng
+          path: /api/user-task-management
+          pathPrefixDisabled: true
+          proxyPath: /user-task-management/api
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - allowedHttpMethods:
+            - POST
+          name: delegations-employee-lookup
+          path: /api/user-process-management/delegations/employee-lookup
+          pathPrefixDisabled: true
+          proxyPath: /user-process-management/api/delegations/employee-lookup
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginEmployeeLookup\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - allowedHttpMethods:
+            - POST
+          name: delegations-create
+          path: /api/user-process-management/delegations
+          pathPrefixDisabled: true
+          proxyPath: /user-process-management/api/delegations
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - name: user-process-mng
+          path: /api/user-process-management
+          pathPrefixDisabled: true
+          proxyPath: /user-process-management/api
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - name: uploads
+          path: /cms/api/uploads
+          pathPrefixDisabled: true
+          proxyPath: /uploads
+          service:
+            create: true
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 1337
+            selector:
+              app.kubernetes.io/name: strapi-cms-global
+            type: ClusterIP
+        - name: search-service
+          path: /cms/api/api/search
+          pathPrefixDisabled: true
+          proxyPath: /api/search
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: search-service
+            type: ClusterIP
+        # Explicit CMS BFF routes only (GET). Replaces catch-all /cms/api so /cms/api/actuator etc. are not exposed.
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-articles
+          path: /cms/api/api/articles
+          pathPrefixDisabled: true
+          proxyPath: /api/articles
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-guides
+          path: /cms/api/api/guides
+          pathPrefixDisabled: true
+          proxyPath: /api/guides
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-services
+          path: /cms/api/api/services
+          pathPrefixDisabled: true
+          proxyPath: /api/services
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-categories
+          path: /cms/api/api/categories
+          pathPrefixDisabled: true
+          proxyPath: /api/categories
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-header
+          path: /cms/api/api/header
+          pathPrefixDisabled: true
+          proxyPath: /api/header
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-footer
+          path: /cms/api/api/footer
+          pathPrefixDisabled: true
+          proxyPath: /api/footer
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-home
+          path: /cms/api/api/home
+          pathPrefixDisabled: true
+          proxyPath: /api/home
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-global-content-setting
+          path: /cms/api/api/global-content-setting
+          pathPrefixDisabled: true
+          proxyPath: /api/global-content-setting
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-business-events
+          path: /cms/api/api/business-events
+          pathPrefixDisabled: true
+          proxyPath: /api/business-events
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-providers
+          path: /cms/api/api/providers
+          pathPrefixDisabled: true
+          proxyPath: /api/providers
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-service-catalog
+          path: /cms/api/api/service-catalog
+          pathPrefixDisabled: true
+          proxyPath: /api/service-catalog
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-my-data
+          path: /cms/api/api/my-data
+          pathPrefixDisabled: true
+          proxyPath: /api/my-data
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-terms
+          path: /cms/api/api/terms
+          pathPrefixDisabled: true
+          proxyPath: /api/terms
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-about
+          path: /cms/api/api/about
+          pathPrefixDisabled: true
+          proxyPath: /api/about
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - POST
+          name: ss-contact-us-submit
+          path: /api/contact-us/submit
+          pathPrefixDisabled: true
+          proxyPath: /contact-us/submit
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginContactUs\" }}"
+              - additionalParameters:
+                  unauth_action: pass
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                create: true
+                plugin: oidc
+            port: 8080
+            selector:
+              app.kubernetes.io/name: ddm-support-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-contact-us
+          path: /cms/api/api/contact-us
+          pathPrefixDisabled: true
+          proxyPath: /api/contact-us
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-sign-in-modal
+          path: /cms/api/api/sign-in-modal
+          pathPrefixDisabled: true
+          proxyPath: /api/sign-in-modal
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: cms-bff-ai-chat
+          path: /cms/api/api/ai-chat
+          pathPrefixDisabled: true
+          proxyPath: /api/ai-chat
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"preFunctionPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"proxyCachePlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: cms-bff-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - POST
+            - DELETE
+          name: ss-contact-us-files
+          path: /api/contact-us/files
+          pathPrefixDisabled: true
+          proxyPath: /contact-us/files
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: ddm-support-service
+            type: ClusterIP
+        # AI chat ("Ask AI" widget, api-base="/api/chat") of ddm-support-service; it serves /api/chat/** itself.
+        # Answers are streamed as Server-Sent Events.
+        - allowedHttpMethods:
+            - GET
+            - POST
+            - DELETE
+          name: ss-ai-chat
+          path: /api/chat
+          pathPrefixDisabled: true
+          proxyPath: /api/chat
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: ddm-support-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: digital-bridge-gateway
+          path: /api/my-data
+          pathPrefixDisabled: true
+          proxyPath: '{{ .Values.integrationGatewayPath }}'
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: integration-outbound-gateway
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: registry-rest-api
+          path: /api/data-factory
+          pathPrefixDisabled: true
+          proxyPath: '{{ .Values.registryRestApi.basePath }}'
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-rest-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: user-settings-service-api
+          path: /api/settings
+          pathPrefixDisabled: true
+          proxyPath: /api/settings
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-settings-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: user-settings-service-api-otp-activate
+          path: /api/settings/me/channels/email/activate
+          pathPrefixDisabled: true
+          proxyPath: /api/settings/me/channels/email/activate
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginOtp\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-settings-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: user-settings-service-api-otp-verify
+          path: /api/settings/me/channels/email/verify
+          pathPrefixDisabled: true
+          proxyPath: /api/settings/me/channels/email/verify
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginOtp\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-settings-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+            - DELETE
+          name: digital-document-service
+          path: /documents/v1alpha
+          pathPrefixDisabled: true
+          proxyPath: /v1alpha/documents
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: digital-document-service
+            type: ClusterIP
+        # used when the portal runs in drdp mode - documents are handled by the
+        # /documents/{processInstanceId}/{taskId}/... endpoints
+        - allowedHttpMethods:
+            - GET
+            - POST
+            - DELETE
+          name: digital-document-service-drdp
+          path: /documents
+          pathPrefixDisabled: true
+          proxyPath: /documents
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: digital-document-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: excerpt-service-api
+          path: /api/excerpts
+          pathPrefixDisabled: true
+          proxyPath: /excerpts
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: excerpt-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: process-history-service-api-history
+          path: /api/history
+          pathPrefixDisabled: true
+          proxyPath: /api/history
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: process-history-service-api-runtime
+          path: /api/runtime
+          pathPrefixDisabled: true
+          proxyPath: /api/runtime
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - name: platform-gateway
+          path: /api/integration
+          pathPrefixDisabled: true
+          proxyPath: /
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: platform-gateway
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: form-schema-provider-forms
+          path: /api/forms
+          pathPrefixDisabled: true
+          proxyPath: /api/forms
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: form-schema-provider
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: form-schema-provider-cards
+          path: /api/cards
+          pathPrefixDisabled: true
+          proxyPath: /api/cards
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: form-schema-provider
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: ddm-notification-service
+          path: /api/notifications/inbox
+          pathPrefixDisabled: true
+          proxyPath: /api/notifications/inbox
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginPost\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: ddm-notification-service
+            type: ClusterIP
+        - name: payment
+          path: /api/payments
+          pathPrefixDisabled: true
+          proxyPath: /api/payments
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"responseTransformerPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"noPublicOidcApiPlugin\" }}"
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPlugin\" }}"
+              - name: '{{ .Values.kong.plugins.cors.name }}'
+              - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: payment-service
+            type: ClusterIP
+    name: citizen
+    nginx:
+      configName: citizen-portal-nginx-config
+      disableAccessLog: false
+      logLevel: error
+    path: /
+  officer:
+    customDns:
+      enabled: false
+    environmentJs:
+      redashUrl: '{{ .Values.redash.url }}'
+      # Rendered as the string 'true' / 'false'; a missing `dashboards` block means 'false'
+      dashboardsEnabled: '{{ dig "dashboards" "enabled" false .Values.AsMap }}'
+    fullname: officer-portal
+    keycloak:
+      realm: officer
+    kong:
+      defaultPathPrefix: /officer
+      defaultPreserveHost: 'false'
+      defaultStripPath: 'true'
+      ingressClassName: kong
+      ingressName: kong-set-timeouts
+      noPublicOidcApiPlugin: officer-portal-nopublic-api-oidc
+      noPublicOidcPlugin: officer-portal-nopublic-oidc
+      proxyServiceName: kong-kong-proxy
+      rateLimitingPluginByHeader: officer-portal-rate-limiting-by-header
+      rateLimitingPluginByIp: officer-portal-rate-limiting-by-ip
+      responseTransformerPlugin: officer-portal-response-transformer
+      staticOidcPlugin: officer-portal-static-oidc
+      routes:
+        - name: root
+          path: /
+          pathPrefixDisabled: true
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: "{{ .Values.nginx.port }}"
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: default
+          path: /
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: "{{ .Values.nginx.port }}"
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: home
+          path: /home
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: notification-list
+          path: /notification-list
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: process-list
+          path: /process-list
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: process-instance-list
+          path: /process-instance-list
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: user-tasks-list
+          path: /user-tasks-list
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: reports-list
+          path: /reports-list
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        # Dashboards pages: forced login on a direct link, the same as reports-list
+        - name: dashboards
+          path: /dashboards
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        # Dashboards BFF API: /officer/api/dashboards/** -> cms-bff-service /dashboards/** (like user-task-mng,
+        # without pathPrefixDisabled, so that the officer path prefix is kept)
+        - name: dashboards-api
+          path: /api/dashboards
+          proxyPath: /dashboards
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              # only the cms-bff-service pod with the dashboards module enabled (not app.kubernetes.io/name,
+              # which is shared with the business portal BFF)
+              platform.epam.com/dashboards-api: "true"
+            type: ClusterIP
+        - name: profile
+          path: /profile
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  unauth_action: redirect
+                create: true
+                plugin: oidc
+            port: 8080
+            protocol: http
+            selector: '{{- include "common-web-app.selectorLabels" . | nindent 4 }}'
+            type: ClusterIP
+        - name: userinfo
+          path: /api/userinfo
+          proxyPath: /userinfo
+          service:
+            create: true
+            externalName: "{{ .Values.keycloak.host }}"
+            keycloak: true
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  access_token_header_name: Authorization
+                  bearer_access_token: 'yes'
+                  enable_authorization: false
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - name: logout
+          path: /logout
+          service:
+            create: true
+            externalName: "{{ .Values.keycloak.host }}"
+            keycloak: true
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+              - additionalParameters:
+                  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
+                  post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}{{ .Values.portals.officer.kong.defaultPathPrefix }}/login"
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                create: true
+                plugin: oidc
+            port: 443
+            protocol: https
+            type: ExternalName
+        - name: user-task-mng
+          path: /api/user-task-management
+          proxyPath: /user-task-management/api
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - name: user-process-mng
+          path: /api/user-process-management
+          proxyPath: /user-process-management/api
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: registry-rest-api
+          path: /api/data-factory
+          pathPrefixDisabled: true
+          proxyPath: '{{ .Values.registryRestApi.basePath }}'
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-rest-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: legacy-registry-rest-api
+          path: /api/data-factory
+          proxyPath: '{{ .Values.registryRestApi.basePath }}'
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: registry-rest-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: user-settings-service-api
+          path: /api/settings
+          pathPrefixDisabled: true
+          proxyPath: /api/settings
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-settings-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+            - DELETE
+          name: digital-document-service
+          path: /documents
+          pathPrefixDisabled: true
+          proxyPath: /documents
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: digital-document-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: digital-document-service-internal-api
+          path: /internal-api/documents
+          pathPrefixDisabled: true
+          proxyPath: /internal-api/documents
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: digital-document-service
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: process-history-service-api-history
+          path: /api/history
+          pathPrefixDisabled: true
+          proxyPath: /api/history
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: process-history-service-api-runtime
+          path: /api/runtime
+          pathPrefixDisabled: true
+          proxyPath: /api/runtime
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: user-process-management
+            type: ClusterIP
+        - name: platform-gateway
+          path: /api/integration
+          pathPrefixDisabled: true
+          proxyPath: /
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: platform-gateway
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: excerpt-service-api
+          path: /api/excerpts
+          pathPrefixDisabled: true
+          proxyPath: /excerpts
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: excerpt-service-api
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+            - PUT
+            - DELETE
+          name: geo-server
+          path: /officer/gis
+          pathPrefixDisabled: true
+          proxyPath: /geoserver/ows
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcPlugin }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/instance: geo-server
+              app.kubernetes.io/name: geo-server
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: form-schema-provider-forms
+          path: /api/forms
+          proxyPath: /api/forms
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: form-schema-provider
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+          name: form-schema-provider-cards
+          path: /api/cards
+          proxyPath: /api/cards
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: form-schema-provider
+            type: ClusterIP
+        - allowedHttpMethods:
+            - GET
+            - POST
+          name: ddm-notification-service
+          path: /api/notifications/inbox
+          pathPrefixDisabled: true
+          proxyPath: /api/notifications/inbox
+          service:
+            create: true
+            istio:
+              serviceUpstream: 'true'
+            plugins:
+              - name: "{{ .Values.portals.officer.kong.responseTransformerPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.noPublicOidcApiPlugin }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByHeader }}"
+              - name: "{{ .Values.portals.officer.kong.rateLimitingPluginByIp }}"
+              - name: "{{ .Values.kong.plugins.cors.name }}"
+            port: 8080
+            selector:
+              app.kubernetes.io/name: ddm-notification-service
+            type: ClusterIP
+    name: officer
+    nginx:
+      configName: officer-portal-nginx-config
+      disableAccessLog: false
+      logLevel: error
+    path: /officer
+
+# Kong forwards /api/my-data to integration-outbound-gateway at /api/outbound-gateway by default.
+# Override this path when the upstream gateway uses a different endpoint.
+integrationGatewayPath: /api/outbound-gateway
+
+# Base path of the registry-rest-api business endpoints: the portals' /api/data-factory routes
+# (admin, citizen, officer, officer legacy) proxy to it. "/" = endpoints at the root; set
+# /api/data-factory where registry-rest-api runs with config.data-platform.api.basePath.
+registryRestApi:
+  basePath: /
+
+replicas: 1
+
+schedulerName: default-scheduler
+
+secrets: []
+
+sentinel:
+  host: sentinel
+  port: 26379
+
+serviceAccount:
+  create: true
+
+tekton-dashboard:
+  dashboard:
+    enabled: true
+
+terminationGracePeriodSeconds: 30
+
+vcs:
+  url: ""
+
+redash:
+  url: ""
+
+webapp.kubernetes.io/name:
+  router:
+    timeout: 30s

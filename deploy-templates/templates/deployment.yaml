@@ -1,0 +1,149 @@
+{{- range $portal := .Values.portals }}
+{{- $portalKC := printf "%s%s" $portal.name "Portal"}}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $portal.fullname }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+    portal: {{ $portal.fullname }}
+  annotations:
+    configmap.reloader.stakater.com/reload: >-
+      registry-logos,
+      environment-js-{{ $portal.name }},
+      registry-environment-js,
+      registry-settings-js{{- if eq $portal.name "admin" }},{{ $portal.nginx.businessProcessModelerElementTemplatesConfigMapName }}{{- end }}
+      {{- range $lang := $.Values.global.supportedLanguages }}
+      {{- $filePath := printf "i18n/%s/%s.json" $lang $portal.fullname }}
+      {{- if ($.Files.Glob $filePath) }},{{ printf "%s-i18n-bundle-%s" $portal.fullname $lang }}{{- end }}
+      {{- end }},
+      {{ (split ":" $.Values.global.i18nRegulationBundlePath)._1 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "common-web-app.selectorLabels" $ | nindent 6 }}
+      portal: {{ $portal.fullname }}
+  replicas: {{ $.Values.replicas }}
+  strategy:
+    type: {{ $.Values.global.deploymentStrategy | default "RollingUpdate" }}
+  template:
+    metadata:
+      labels:
+        {{- include "common-web-app.selectorLabels" $ | nindent 8 }}
+        portal: {{ $portal.fullname }}
+        collect.logs: "plain-text"
+    spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range $.Values.global.imagePullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- else if $.Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range $.Values.image.pullSecrets }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- if $.Values.serviceAccount.create }}
+      serviceAccountName: {{ include "common-web-app.serviceAccountName" $ }}
+      {{- end }}
+      containers:
+        - name: {{ $portal.fullname }}
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag | default $.Chart.AppVersion }}{{ if $.Values.image.digest }}@{{ $.Values.image.digest }}{{ end }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- with (index $.Values $portalKC).container.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - containerPort: {{ $.Values.nginx.port }}
+          {{- with (index $.Values $portalKC).container.livenessProbe }}
+          livenessProbe:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          {{- with (index $.Values $portalKC).container.readinessProbe }}
+          readinessProbe:
+            {{- tpl . $ | nindent 12 }}
+          {{- end }}
+          {{- with (index $.Values $portalKC).container.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: {{ $portal.nginx.configName }}
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+            - name: registry-logos
+              mountPath: /usr/share/nginx/html/{{- include "common-web-app.portal-folder" (dict "portal" $portal.name) -}}/logos
+            {{- range $lang := $.Values.global.supportedLanguages }}
+            {{- $filePath := printf "i18n/%s/%s.json" $lang $portal.fullname }}
+            {{- if ($.Files.Glob $filePath) }}
+            - name: {{ printf "%s-i18n-bundle-%s" $portal.fullname $lang }}
+              mountPath: /usr/share/nginx/html/{{- include "common-web-app.portal-folder" (dict "portal" $portal.name) -}}/locales/{{ $lang }}.json
+              subPath: {{ printf "%s%s" $lang ".json" }}
+            {{- end }}
+            {{- end }}
+            - name: {{ (split ":" $.Values.global.i18nRegulationBundlePath)._1 }}
+              mountPath: /usr/share/nginx/html/{{- include "common-web-app.portal-folder" (dict "portal" $portal.name) -}}/locales/regulation
+            {{- if eq $.Values.global.region "ua" }}
+            - mountPath: /usr/share/nginx/html/{{- include "common-web-app.portal-folder" (dict "portal" $portal.name) -}}/themes/DiiaLight
+              name: {{ $.Values.extensions.pvc.name }}
+              subPath: {{ $.Values.extensions.pvc.subPath }}/themes/DiiaLight
+            {{- end }}
+            {{- if eq $portal.name "admin" }}
+            - name: {{ $portal.nginx.businessProcessModelerElementTemplatesConfigMapName }}
+              mountPath: {{ $.Values.nginx.webroot }}/portal-admin/business-process-modeler-element-templates.json
+              subPath: business-process-modeler-element-templates.json
+            {{- end }}
+            {{- if eq $portal.name "citizen" }}
+            - name: settings-js
+              mountPath: /usr/share/nginx/html/{{- include "common-web-app.portal-folder" (dict "portal" $portal.name) -}}/settings.js
+              subPath: settings.js
+            {{- end }}
+            {{- include "common-web-app.volumeMounts" (dict "root" $ "portal" $portal) | indent 12 }}
+      dnsPolicy: {{ $.Values.dnsPolicy }}
+      schedulerName: {{ $.Values.schedulerName }}
+      terminationGracePeriodSeconds: {{ $.Values.terminationGracePeriodSeconds }}
+      {{- with $.Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: {{ $portal.nginx.configName }}
+          configMap:
+            name: {{ $portal.nginx.configName }}
+        - name: registry-logos
+          configMap:
+            name: registry-logos
+        {{- range $lang := $.Values.global.supportedLanguages }}
+        {{- $filePath := printf "i18n/%s/%s.json" $lang $portal.fullname }}
+        {{- if ($.Files.Glob $filePath) }}
+        - name: {{ printf "%s-i18n-bundle-%s" $portal.fullname $lang }}
+          configMap:
+            name: {{ printf "%s-i18n-bundle-%s" $portal.fullname $lang }}
+        {{- end }}
+        {{- end }}
+        - name: {{ (split ":" $.Values.global.i18nRegulationBundlePath)._1 }}
+          configMap:
+            name: {{ (split ":" $.Values.global.i18nRegulationBundlePath)._1 }}
+            optional: true
+        {{- if eq $portal.name "admin" }}
+        - name: {{ $portal.nginx.businessProcessModelerElementTemplatesConfigMapName }}
+          configMap:
+            name: {{ $portal.nginx.businessProcessModelerElementTemplatesConfigMapName }}
+        {{- end }}
+        {{- if eq $portal.name "citizen" }}
+        - name: settings-js
+          configMap:
+            name: settings-js
+        {{- end }}
+        {{- include "common-web-app.volumes" (dict "root" $ "portal" $portal) | indent 8 }}
+{{- end }}
+{{- end }}

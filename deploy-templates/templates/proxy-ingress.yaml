@@ -1,0 +1,38 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- if not $portal.customDns.skip_create }}
+{{- $portalFullname := ternary "admin-tools" $portal.fullname (eq $portal.name "admin") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $portalFullname }}-kong-proxy
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ $.Values.digitalDocuments.maxTotalFileSize | trimSuffix "B" | lower }}
+    {{- if not $.Values.global.disableBackendProtocolHttps }}
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: "{{ $.Release.Namespace }}/istio-gateway-tls"
+    nginx.ingress.kubernetes.io/proxy-ssl-name: "istio-ingressgateway.{{ $.Release.Namespace }}.svc.cluster.local"
+    {{- end }}
+    {{- if and (eq $.Values.global.deploymentMode "production") $portal.allowedIpList (eq $portal.name "admin") }}
+    nginx.ingress.kubernetes.io/whitelist-source-range: {{ $portal.allowedIpList }}
+    {{- end }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+spec:
+  rules:
+    - host: {{ template "common-web-app.hostname" (dict "root" $ "portal" $portal) }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: istio-ingressgateway
+                port:
+                  number: {{ $.Values.istio.ingressGatewayPort }}
+{{- end }}
+{{- end }}
+{{- end }}

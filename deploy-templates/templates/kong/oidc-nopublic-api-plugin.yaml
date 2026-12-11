@@ -1,0 +1,46 @@
+{{- $rateLimitingPlugin := .Values.kong.plugins.rateLimiting.enabled -}}
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+---
+kind: KongPlugin
+apiVersion: configuration.konghq.com/v1
+metadata:
+  name: {{ $portal.kong.noPublicOidcApiPlugin }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+plugin: oidc
+config:
+  {{- if $rateLimitingPlugin }}
+  token_claim_header_value: "sub"
+  {{- end }}
+  client_secret: "mock"
+  client_id: {{ template "keycloak.portalClientId" (dict "portal" $portal) }}
+  realm: {{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}
+  discovery: >-
+    {{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}/.well-known/openid-configuration
+  introspection_endpoint: >-
+    {{ template "keycloak.modifiedUrl" (dict "root" $ "portal" $portal) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}/protocol/openid-connect/token/introspect
+  token_endpoint_auth_method: client_secret_post
+  {{- if eq $portal.fullname "admin-portal" }}
+  realm_roles_required:
+    - cp-registry-admin
+  {{- end }}
+  unauth_action: deny
+  {{- if $.Values.global.localDevelopment }}
+  session_opts: '{"cookie":{"samesite":"None","secure":true},"storage":"sentinel",
+            "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions",
+            "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }},
+            "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+  {{- else }}
+  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel",
+            "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions",
+            "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }},
+            "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+  {{- end }}
+  issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" $portal) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}']
+protocols:
+  - http
+  - https
+{{- end }}
+{{- end }}

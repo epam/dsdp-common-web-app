@@ -1,0 +1,55 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $portal.nginx.configName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+data:
+  nginx.conf: |
+    worker_processes {{ $.Values.nginx.workers }};
+
+    pid /tmp/nginx.pid;
+
+    events {
+        worker_connections {{ $.Values.nginx.connections }};
+    }
+
+    http {
+        client_header_buffer_size 256k;
+
+        server_tokens off;
+
+        server {
+            listen {{ $.Values.nginx.port }};
+            include /etc/nginx/mime.types;
+
+            types {
+                font/ttf  ttf;
+                font/otf  otf;
+            }
+
+            {{- if $portal.nginx.disableAccessLog }}
+            access_log off;
+            {{- end }}
+            error_log /var/log/nginx/error.log {{ $portal.nginx.logLevel }};
+
+            location / {
+                {{- (include "common-web-app.nginx.indexSettings" (dict "root" $ "portal" $portal)) | nindent 16 }}
+            }
+
+            location ~* (/themes|/icons|/static|/js|/css|/media)$ {
+                internal;
+                error_page 404 =200 {{ $.Values.nginx.index }};
+            }
+
+            {{- (include "common-web-app.nginx.disableCacheSettings" (dict "root" $ "portal" $portal)) | nindent 12 }}
+
+            error_page 404 =200 {{ $.Values.nginx.index }};
+        }
+    }
+{{- end }}
+{{- end }}

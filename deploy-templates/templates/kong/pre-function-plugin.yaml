@@ -1,0 +1,26 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- if $portal.kong.preFunctionPlugin }}
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: {{ $portal.kong.preFunctionPlugin }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+config:
+  access:
+    - |
+      local al = kong.request.get_header("Accept-Language")
+
+      if al then
+        local first = al:match("([^,;%s]+)")
+        if first then
+          kong.service.request.set_header("Accept-Language", first:sub(1,2):lower())
+        end
+      end
+plugin: pre-function
+{{- end }}
+{{- end }}
+{{- end }}

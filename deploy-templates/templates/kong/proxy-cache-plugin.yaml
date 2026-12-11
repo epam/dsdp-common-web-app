@@ -1,0 +1,33 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- if $portal.kong.proxyCachePlugin }}
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: {{ $portal.kong.proxyCachePlugin }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+config:
+  cache_ttl: {{ ($portal.kong.proxyCache).ttl | default 60 }}
+  memory:
+    # We use the unique dictionary instead of the default "kong_db_cache"
+    # to avoid pressure on the default cache dictionary which is used for other Kong operations.
+    dictionary_name: proxy_cache_dict
+  content_type:
+    - application/json;charset=utf-8
+    - application/json
+    - text/plain
+  request_method:
+    - GET
+    - HEAD
+  response_code:
+    - 200
+  strategy: memory
+  vary_headers:
+    - Accept-Language
+plugin: proxy-cache
+{{- end }}
+{{- end }}
+{{- end }}

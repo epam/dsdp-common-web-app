@@ -1,0 +1,11 @@
+apiVersion: v2
+name: common-web-app
+description: A Helm chart for Kubernetes
+home: https://github.com/epam/dsdp-common-web-app
+sources:
+  - https://github.com/epam/dsdp-common-web-app
+maintainers:
+  - name: DEV Team
+type: application
+version: 0.1.0
+appVersion: 0.0.5

@@ -1,0 +1,24 @@
+[submodule "packages/web-components"]
+	path = packages/web-components
+	url = https://github.com/epam/dsdp-web-components.git
+	branch = main
+[submodule "packages/shared"]
+	path = packages/shared
+	url = https://github.com/epam/dsdp-web-shared.git
+	branch = main
+[submodule "packages/portal-admin"]
+	path = packages/portal-admin
+	url = https://github.com/epam/dsdp-web-portal-admin.git
+	branch = main
+[submodule "packages/portal-citizen"]
+	path = packages/portal-citizen
+	url = https://github.com/epam/dsdp-web-portal-citizen.git
+	branch = main
+[submodule "packages/portal-officer"]
+	path = packages/portal-officer
+	url = https://github.com/epam/dsdp-web-portal-officer.git
+	branch = main
+[submodule "packages/web-components-global"]
+	path = packages/web-components-global
+	url = https://github.com/epam/dsdp-web-components-global.git
+	branch = main

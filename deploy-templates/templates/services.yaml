@@ -1,0 +1,47 @@
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- $kongIngressName := $portal.kong.ingressName }}
+{{- range $route := $portal.kong.routes }}
+{{- if $route.service.create }}
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: {{ template "common-web-app.service.name" (dict "root" $ "route" $route "portal" $portal) }}
+  labels:
+  {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+    portal: {{ $portal.fullname }}
+  annotations:
+    {{- if $route.service.keycloak }}
+    konghq.com/path: /auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}/protocol/openid-connect{{ tpl ($route.proxyPath | default $route.path) $ }}
+    {{- else }}
+    konghq.com/path: {{ tpl ($route.proxyPath | default $route.path) $ }}
+    {{- end }}
+    {{- if $route.service.plugins }}
+    {{- template "common-web-app.service.plugins" (dict "root" $ "route" $route "portal" $portal) }}
+    {{- end }}
+    konghq.com/protocol: {{ $route.service.protocol | default "http" }}
+    konghq.com/override: {{ $kongIngressName }}
+    {{- if $route.service.istio }}
+    ingress.kubernetes.io/service-upstream: {{ $route.service.istio.serviceUpstream | squote }}
+    {{- end }}
+spec:
+  ports:
+    - protocol: TCP
+      port: {{ template "common-web-app.service.port" (dict "root" $ "route" $route) }}
+      targetPort: {{ template "common-web-app.service.port" (dict "root" $ "route" $route) }}
+      {{- if eq $route.service.type "NodePort" }}
+      nodePort: {{ $route.service.nodePort }}
+      {{- end }}
+  sessionAffinity: None
+  type: {{ $route.service.type }}
+  {{- if eq $route.service.type "ExternalName" }}
+  externalName: {{ tpl $route.service.externalName $ }}
+  {{- else }}
+  selector:
+  {{- template "common-web-app.service.selector" (dict "root" $ "route" $route "portal" $portal) }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

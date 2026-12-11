@@ -1,0 +1,39 @@
+{{- range $portal := .Values.portals }}
+{{- $env := $.Values.environmentJs }}
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: "environment-js-{{ $portal.name }}"
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+data:
+  environment.js: |
+    const ENVIRONMENT_VARIABLES = {
+    {{- if $portal.environmentJs }}
+    {{- $env = merge $portal.environmentJs $.Values.environmentJs }}
+    {{- end }}
+    {{- range $key,$value := $env }}
+    {{- $tp := typeOf $value }}
+    {{- if eq $tp "string" }}
+      {{ $key }}: {{ tpl $value $ | squote }},
+    {{- end }}
+    {{- if eq $tp "[]interface {}" }}
+      {{- $valuesElements := list }}
+      {{- range $value }}
+        {{- $valuesElements = append $valuesElements (. | squote) }}
+      {{- end }}
+      {{ $key }}: [{{ $valuesElements | join ", " }}],
+    {{- end }}
+    {{- end }}
+    {{- if $.Values.global.supportedLanguages }}
+      {{- $valuesElements := list }}
+      {{- range $.Values.global.supportedLanguages }}
+        {{- $valuesElements = append $valuesElements (. | squote) }}
+      {{- end }}
+      supportedLanguages: [{{ $valuesElements | join ", " }}]
+    {{- end }}
+    }
+{{- end }}

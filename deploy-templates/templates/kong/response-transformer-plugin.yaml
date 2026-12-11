@@ -1,0 +1,34 @@
+#Kong response-transformer plugin konfiguration
+#https://docs.konghq.com/hub/kong-inc/response-transformer/
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- if $portal.kong.responseTransformerPlugin }}
+---
+kind: KongPlugin
+apiVersion: configuration.konghq.com/v1
+metadata:
+  name: {{ $portal.kong.responseTransformerPlugin }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+plugin: response-transformer
+config:
+  add:
+    headers:
+      - X-Frame-Options:DENY
+      - X-Content-Type-Options:nosniff
+      {{- if eq $.Values.global.deploymentMode "development" }}
+      - Access-Control-Expose-Headers:ETag
+      {{- end }}
+      - Strict-Transport-Security:max-age=31536000; includeSubDomains
+      - "Content-Security-Policy:default-src 'none'; {{ ternary (printf "frame-ancestors 'self' %s" $.Values.cmsAdmin.url) "frame-ancestors 'none'" (and (eq $portal.name "citizen") (ne $.Values.global.deploymentMode "production")) }}{{ if $.Values.global.localDevelopment }} http://localhost:5173{{ end }};
+        font-src 'self'; script-src 'self' 'unsafe-eval' https://js.stripe.com https://cdn.form.io https://nominatim.openstreetmap.org https://www.google.com https://www.gstatic.com;
+        connect-src {{ include "kong.csp.connectSrc" $ }};
+        img-src 'self' https://cdn.form.io https://*.tile.openstreetmap.org https://*.visicom.ua data: blob:; style-src 'self' 'unsafe-inline' https://cdn.form.io; form-action 'self'; manifest-src 'self';{{ if eq $portal.name "citizen" }}
+        media-src 'self'; frame-src 'self' https://js.stripe.com https://www.youtube.com https://www.youtube-nocookie.com https://www.google.com https://recaptcha.google.com{{ end }}"
+protocols:
+  - http
+  - https
+{{- end }}
+{{- end }}
+{{- end }}

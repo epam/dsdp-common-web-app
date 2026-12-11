@@ -1,0 +1,19 @@
+{{- range $name := list "kong" "kong-admin-tools" "kong-external" }}
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: prometheus-{{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+  annotations:
+    kubernetes.io/ingress.class: {{ $name }}
+config:
+  bandwidth_metrics: true
+  latency_metrics: true
+  per_consumer: false
+  status_code_metrics: true
+  upstream_health_metrics: true
+plugin: prometheus
+{{- end }}

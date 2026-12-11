@@ -1,0 +1,48 @@
+{{- $rateLimitingPlugin := .Values.kong.plugins.rateLimiting.enabled -}}
+{{- $oidcDiscoveryUrl := .Values.oidcDiscoveryUrl -}}
+{{- range $portal := .Values.portals }}
+{{- if or (not $.Values.global.excludePortals) (not (has $portal.name $.Values.global.excludePortals)) }}
+{{- range $route := $portal.kong.routes }}
+{{- if not (and (eq $.Values.global.deploymentMode "production") (eq $portal.name "admin") (eq $route.name "registry-rest-api")) }}
+{{- range $plugin := $route.service.plugins }}
+{{- if and $plugin.create $plugin.plugin }}
+{{- if eq $plugin.plugin "oidc" }}
+---
+kind: KongPlugin
+apiVersion: configuration.konghq.com/v1
+metadata:
+  name: {{ template "common-web-app.service.pluginName" (dict "root" $ "route" $route "plugin" $plugin "portal" $portal) }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+plugin: oidc
+config:
+  {{- if $rateLimitingPlugin }}
+  token_claim_header_value: "sub"
+  {{- end }}
+  client_secret: "mock"
+  client_id: {{ template "keycloak.portalClientId" (dict "portal" $portal) }}
+  realm: {{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}
+  discovery: >-
+    {{- if $oidcDiscoveryUrl }}
+    {{ $oidcDiscoveryUrl }}
+    {{- else }}
+    {{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}/.well-known/openid-configuration
+    {{- end }}
+  introspection_endpoint: >-
+    {{ template "keycloak.modifiedUrl" (dict "root" $ "portal" $portal) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}/protocol/openid-connect/token/introspect
+  token_endpoint_auth_method: client_secret_post
+  logout_path: {{ template "common-web-app.logoutPath" (dict "root" $ "portal" $portal) }}
+  {{- if $plugin.additionalParameters }}
+  {{ template "kongPlugin.additionalParameters" (dict "root" $ "route" $route "plugin" $plugin)}}
+  {{- end }}
+protocols:
+  - http
+  - https
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

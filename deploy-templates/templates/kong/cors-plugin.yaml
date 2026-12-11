@@ -1,0 +1,18 @@
+#Kong CORS plugin configuration
+#https://docs.konghq.com/hub/kong-inc/cors/
+---
+kind: KongPlugin
+apiVersion: configuration.konghq.com/v1
+metadata:
+  name: "{{ .Values.kong.plugins.cors.name }}"
+  labels:
+   {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+plugin: cors
+config:
+  credentials: true
+  max_age: 3600
+  origins:
+  {{- template "kong.cors.allowedOrigins" (dict "root" . ) }}
+protocols:
+  - http
+  - https

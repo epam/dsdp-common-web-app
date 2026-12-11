@@ -1,0 +1,27 @@
+{{- /*
+Generates i18n ConfigMaps from files placed under i18n/<lang>/<portalFullname>.json
+- <lang> comes from .Values.global.supportedLanguages
+- <portalFullname> is the portal.fullname value (e.g., admin-portal, citizen-portal)
+Only creates a ConfigMap if the corresponding file exists in the chart.
+*/ -}}
+{{- range $portal := .Values.portals }}
+  {{- $portalFullname := $portal.fullname }}
+  {{- range $lang := $.Values.global.supportedLanguages }}
+   {{- $keyName := printf "%s%s" $lang ".json" }}
+    {{- $filePath := printf "i18n/%s/%s.json" $lang $portalFullname }}
+    {{- if ($.Files.Glob $filePath) }}
+      {{- $content := $.Files.Get $filePath }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-i18n-bundle-%s" $portalFullname $lang | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+data:
+  {{ $keyName }}: |
+{{ $content | indent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

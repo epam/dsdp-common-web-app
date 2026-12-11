@@ -1,0 +1,55 @@
+{
+  "name": "common-web-portal",
+  "version": "0.0.0",
+  "description": "Monorepo for web-components and different portals",
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.3.0"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:clean": "npm run build:clean --workspaces --if-present",
+    "build:prod": "npm run build:prod --workspaces --if-present",
+    "build:themes": "node packages/portal-citizen/scripts/prepare-theme-files.mjs && node packages/portal-officer/scripts/prepare-theme-files.mjs && node packages/portal-admin/scripts/prepare-theme-files.mjs",
+    "lint": "eslint ./*.{js,json} && npm run onlyLint --workspaces --if-present",
+    "lint:fix": "eslint ./*.{js,json} --fix && npm run lint --workspaces --if-present -- --fix",
+    "test": "npm run test --workspaces --if-present -- --watch=false",
+    "test:coverage": "npm run test:coverage -ws --if-present -- --watch=false && node ./scripts/fix-coverage-paths.js",
+    "test:coverage:win": "npm run test:coverage:win --workspaces --if-present",
+    "storybook": "npm run storybook -w packages/web-components",
+    "storybook:export": "npm run storybook:export -w packages/web-components",
+    "publish:nexus": "echo 'Nothing to publish'",
+    "version": "node ./scripts/version.js"
+  },
+  "license": "UNLICENSED",
+  "private": false,
+  "workspaces": [
+    "./packages/web-components",
+    "./packages/shared",
+    "./packages/*"
+  ],
+  "devDependencies": {
+    "@types/fs-extra": "11.0.4",
+    "@typescript-eslint/eslint-plugin": "5.62.0",
+    "@typescript-eslint/parser": "5.62.0",
+    "eslint": "8.20.0",
+    "eslint-config-airbnb": "19.0.4",
+    "eslint-config-airbnb-typescript": "17.0.0",
+    "eslint-config-prettier": "8.5.0",
+    "eslint-config-react": "1.1.7",
+    "eslint-plugin-import": "2.26.0",
+    "eslint-plugin-json": "3.1.0",
+    "eslint-plugin-jsx-a11y": "6.6.0",
+    "eslint-plugin-react": "7.30.1",
+    "eslint-plugin-react-hooks": "4.6.0",
+    "esm": "3.2.25",
+    "typescript": "5.8.3"
+  },
+  "dependencies": {
+    "fs-extra": "11.3.0"
+  },
+  "optionalDependencies": {
+    "@rollup/rollup-linux-x64-musl": "4.52.4"
+  }
+}

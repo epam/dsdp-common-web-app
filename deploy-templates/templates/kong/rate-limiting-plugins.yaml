@@ -1,0 +1,17 @@
+{{- range $name, $config := .Values.kong.plugins.rateLimiting.configs }}
+{{- if $config.enabled }}
+---
+kind: KongPlugin
+apiVersion: configuration.konghq.com/v1
+metadata:
+  name:  {{ $name }}-{{ $.Values.kong.plugins.rateLimiting.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "common-web-app.metaLabels" $ | nindent 4 }}
+plugin: rate-limiting
+configFrom:
+  secretKeyRef:
+    name: {{ $name }}-{{ $.Values.kong.plugins.rateLimiting.name }}
+    key: config
+{{- end }}
+{{- end }}
