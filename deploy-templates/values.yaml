@@ -170,6 +170,20 @@ kong:
       faultTolerant: false
       hideClientHeaders: true
 
+networkPolicy:
+  # -- Allow-list ingress NetworkPolicy of the portals (admin, citizen, officer share the pod labels and the nginx port)
+  enabled: true
+  # -- Default callers: Kong instances that route to the portals (`ingressClassName` kong / kong-admin-tools)
+  ingressFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: kong
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: kong-admin-tools
+  # -- Extra callers of the environment (krci-gitops), same format as `ingressFrom`
+  extraIngressFrom: []
+
 nginx:
   configName: nginx-config
   connections: 1024
@@ -262,7 +276,7 @@ portals:
               - name: '{{ .Values.portals.admin.kong.prometheusPlugin }}'
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -285,7 +299,7 @@ portals:
                   access_token_header_name: Authorization
                   bearer_access_token: 'yes'
                   issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -302,7 +316,7 @@ portals:
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
                   post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}{{ .Values.portals.admin.kong.defaultPathPrefix }}/login"
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -377,7 +391,7 @@ portals:
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.url" $ }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.admin) }}']
                   realm_roles_required: ['{{ .Values.portals.admin.keycloak.roles.userManagementRole }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -439,10 +453,10 @@ portals:
     fullname: citizen-portal
     keycloak:
       realm: citizen
-      # realm is named after the previous portal, so it keeps working after the fullname change
-      realmName: mygov-biz-portal
-      # Keycloak client keeps the previous portal name too
-      clientId: mygov-biz-portal
+      # Keycloak realm of the citizen portal, deployed as <namespace>-<realmName>
+      realmName: citizen-portal
+      # Keycloak client of the citizen portal in that realm
+      clientId: citizen-portal
     kong:
       # this value not uses at all
       defaultPathPrefix: /
@@ -492,7 +506,7 @@ portals:
               - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -513,7 +527,7 @@ portals:
               - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -534,7 +548,7 @@ portals:
               - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -555,7 +569,7 @@ portals:
               - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -576,7 +590,7 @@ portals:
               - name: "{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -600,7 +614,7 @@ portals:
                   access_token_header_name: Authorization
                   bearer_access_token: 'yes'
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -618,7 +632,7 @@ portals:
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
                   post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.citizen) }}/"
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }}, "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -996,7 +1010,7 @@ portals:
               - additionalParameters:
                   unauth_action: pass
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" (index .Values "portals" "citizen")) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 8080
@@ -1480,7 +1494,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1501,7 +1515,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1522,7 +1536,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1543,7 +1557,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1564,7 +1578,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1585,7 +1599,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1607,7 +1621,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1649,7 +1663,7 @@ portals:
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   realm_roles_required: ['{{ .Values.portals.officer.keycloak.realm }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                   unauth_action: redirect
                 create: true
                 plugin: oidc
@@ -1672,7 +1686,7 @@ portals:
                   bearer_access_token: 'yes'
                   enable_authorization: false
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -1690,7 +1704,7 @@ portals:
               - additionalParameters:
                   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" .Values.portals.officer) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" .Values.portals.officer) }}']
                   post_logout_redirect_uri: "{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}{{ .Values.portals.officer.kong.defaultPathPrefix }}/login"
-                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel", "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions", "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":false, "connect_timeout":250}}'
+                  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
                 create: true
                 plugin: oidc
             port: 443
@@ -2012,10 +2026,6 @@ replicas: 1
 schedulerName: default-scheduler
 
 secrets: []
-
-sentinel:
-  host: sentinel
-  port: 26379
 
 serviceAccount:
   create: true

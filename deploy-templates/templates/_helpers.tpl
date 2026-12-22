@@ -369,22 +369,6 @@ location ~* ({{ $files | join "|"  }})$ {
 {{- end }}
 {{- end -}}
 
-{{- define "sentinel.host" -}}
-{{- if .Values.sentinel.host }}
-{{- .Values.sentinel.host }}
-{{- else -}}
-rfs-redis-sentinel.{{ .Release.Namespace }}.svc
-{{- end }}
-{{- end }}
-
-{{- define "sentinel.port" -}}
-{{- if .Values.sentinel.port }}
-{{- .Values.sentinel.port }}
-{{- else -}}
-26379
-{{- end }}
-{{- end }}
-
 {{- define "common-web-app.edpComponent.annotations" -}}
 {{- $rootValues := .rootValues -}}
 {{- $portal := .portal -}}

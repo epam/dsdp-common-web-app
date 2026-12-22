@@ -28,15 +28,9 @@ config:
   {{- end }}
   unauth_action: deny
   {{- if $.Values.global.localDevelopment }}
-  session_opts: '{"cookie":{"samesite":"None","secure":true},"storage":"sentinel",
-            "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions",
-            "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }},
-            "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+  session_opts: '{"cookie":{"samesite":"None","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
   {{- else }}
-  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"sentinel",
-            "sentinel":{"sentinel_master_name":"mymaster", "sentinel_db":"sessions",
-            "sentinel_host":"{{- template "sentinel.host" $ -}}", "sentinel_port":"{{- template "sentinel.port" $ -}}","uselocking":{{ $.Values.sentinel.uselocking | default false }},
-            "connect_timeout":{{ $.Values.sentinel.connectTimeout | default 250 }}}}'
+  session_opts: '{"cookie":{"samesite":"Lax","secure":true},"storage":"redis","redis":{"connect_timeout":250}}'
   {{- end }}
   issuers_allowed: ['{{ template "keycloak.modifiedUrl" (dict "root" $ "portal" $portal) }}/auth/realms/{{ template "keycloak.realm" (dict "root" $ "portal" $portal) }}']
 protocols:

@@ -93,6 +93,9 @@ A Helm chart for Kubernetes
 | kong.plugins.rateLimiting.limitBy | string | `"consumer"` |  |
 | kong.plugins.rateLimiting.name | string | `"rate-limiting"` |  |
 | kong.plugins.rateLimiting.policy | string | `"local"` |  |
+| networkPolicy.enabled | bool | `true` | Allow-list ingress NetworkPolicy of the portals (admin, citizen, officer share the pod labels and the nginx port) |
+| networkPolicy.extraIngressFrom | list | `[]` | Extra callers of the environment (krci-gitops), same format as `ingressFrom` |
+| networkPolicy.ingressFrom | list | `[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"kong"}}},{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"kong-admin-tools"}}}]` | Default callers: Kong instances that route to the portals (`ingressClassName` kong / kong-admin-tools) |
 | nginx.configName | string | `"nginx-config"` |  |
 | nginx.connections | int | `1024` |  |
 | nginx.disableCache.cacheControlHeaderValue | string | `"no-cache, no-store, max-age=0, must-revalidate"` |  |
@@ -172,7 +175,7 @@ A Helm chart for Kubernetes
 | portals.admin.kong.routes[2].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.admin.kong.routes[2].service.plugins[2].name | string | `"{{ .Values.portals.admin.kong.prometheusPlugin }}"` |  |
 | portals.admin.kong.routes[2].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.url\" $ }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}"` |  |
-| portals.admin.kong.routes[2].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.admin.kong.routes[2].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.admin.kong.routes[2].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.admin.kong.routes[2].service.plugins[3].create | bool | `true` |  |
 | portals.admin.kong.routes[2].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -192,7 +195,7 @@ A Helm chart for Kubernetes
 | portals.admin.kong.routes[3].service.plugins[3].additionalParameters.access_token_header_name | string | `"Authorization"` |  |
 | portals.admin.kong.routes[3].service.plugins[3].additionalParameters.bearer_access_token | string | `"yes"` |  |
 | portals.admin.kong.routes[3].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.url\" $ }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}"` |  |
-| portals.admin.kong.routes[3].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.admin.kong.routes[3].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.admin.kong.routes[3].service.plugins[3].create | bool | `true` |  |
 | portals.admin.kong.routes[3].service.plugins[3].plugin | string | `"oidc"` |  |
 | portals.admin.kong.routes[3].service.port | int | `443` |  |
@@ -206,7 +209,7 @@ A Helm chart for Kubernetes
 | portals.admin.kong.routes[4].service.plugins[0].name | string | `"{{ .Values.portals.admin.kong.prometheusPlugin }}"` |  |
 | portals.admin.kong.routes[4].service.plugins[1].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.url\" $ }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}"` |  |
 | portals.admin.kong.routes[4].service.plugins[1].additionalParameters.post_logout_redirect_uri | string | `"{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}{{ .Values.portals.admin.kong.defaultPathPrefix }}/login"` |  |
-| portals.admin.kong.routes[4].service.plugins[1].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.admin.kong.routes[4].service.plugins[1].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.admin.kong.routes[4].service.plugins[1].create | bool | `true` |  |
 | portals.admin.kong.routes[4].service.plugins[1].plugin | string | `"oidc"` |  |
 | portals.admin.kong.routes[4].service.port | int | `443` |  |
@@ -264,7 +267,7 @@ A Helm chart for Kubernetes
 | portals.admin.kong.routes[8].service.plugins[3].name | string | `"{{ .Values.portals.admin.kong.prometheusPlugin }}"` |  |
 | portals.admin.kong.routes[8].service.plugins[4].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.url\" $ }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.admin) }}"` |  |
 | portals.admin.kong.routes[8].service.plugins[4].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.admin.keycloak.roles.userManagementRole }}"` |  |
-| portals.admin.kong.routes[8].service.plugins[4].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.admin.kong.routes[8].service.plugins[4].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.admin.kong.routes[8].service.plugins[4].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.admin.kong.routes[8].service.plugins[4].create | bool | `true` |  |
 | portals.admin.kong.routes[8].service.plugins[4].plugin | string | `"oidc"` |  |
@@ -295,9 +298,9 @@ A Helm chart for Kubernetes
 | portals.citizen.environmentJs.aiChatMode | string | `"{{ dig \"aiChat\" \"citizen\" \"mode\" \"single\" .Values.AsMap }}"` |  |
 | portals.citizen.environmentJs.mode | string | `"drdp"` |  |
 | portals.citizen.fullname | string | `"citizen-portal"` |  |
-| portals.citizen.keycloak.clientId | string | `"mygov-biz-portal"` |  |
+| portals.citizen.keycloak.clientId | string | `"citizen-portal"` |  |
 | portals.citizen.keycloak.realm | string | `"citizen"` |  |
-| portals.citizen.keycloak.realmName | string | `"mygov-biz-portal"` |  |
+| portals.citizen.keycloak.realmName | string | `"citizen-portal"` |  |
 | portals.citizen.kong.defaultPathPrefix | string | `"/"` |  |
 | portals.citizen.kong.defaultPreserveHost | string | `"false"` |  |
 | portals.citizen.kong.defaultStripPath | string | `"true"` |  |
@@ -463,7 +466,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[1].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.citizen.kong.routes[1].service.plugins[2].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[1].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[1].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[1].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[1].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.citizen.kong.routes[1].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[1].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -585,7 +588,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[28].service.plugins[0].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[28].service.plugins[1].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"rateLimitingPluginContactUs\" }}"` |  |
 | portals.citizen.kong.routes[28].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[28].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.citizen.kong.routes[28].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[28].service.plugins[2].additionalParameters.unauth_action | string | `"pass"` |  |
 | portals.citizen.kong.routes[28].service.plugins[2].create | bool | `true` |  |
 | portals.citizen.kong.routes[28].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -614,7 +617,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[2].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.citizen.kong.routes[2].service.plugins[2].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[2].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[2].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[2].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[2].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.citizen.kong.routes[2].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[2].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -787,7 +790,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[3].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.citizen.kong.routes[3].service.plugins[2].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[3].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[3].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[3].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[3].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.citizen.kong.routes[3].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[3].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -942,7 +945,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[4].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.citizen.kong.routes[4].service.plugins[2].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[4].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[4].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[4].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[4].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.citizen.kong.routes[4].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[4].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -959,7 +962,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[5].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.citizen.kong.routes[5].service.plugins[2].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[5].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[5].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[5].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[5].service.plugins[3].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.citizen.kong.routes[5].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[5].service.plugins[3].plugin | string | `"oidc"` |  |
@@ -980,7 +983,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[6].service.plugins[3].additionalParameters.access_token_header_name | string | `"Authorization"` |  |
 | portals.citizen.kong.routes[6].service.plugins[3].additionalParameters.bearer_access_token | string | `"yes"` |  |
 | portals.citizen.kong.routes[6].service.plugins[3].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
-| portals.citizen.kong.routes[6].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[6].service.plugins[3].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[6].service.plugins[3].create | bool | `true` |  |
 | portals.citizen.kong.routes[6].service.plugins[3].plugin | string | `"oidc"` |  |
 | portals.citizen.kong.routes[6].service.port | int | `443` |  |
@@ -995,7 +998,7 @@ A Helm chart for Kubernetes
 | portals.citizen.kong.routes[7].service.plugins[0].name | string | `"{{  index .Values \"portals\" \"citizen\" \"kong\" \"prometheusPlugin\" }}"` |  |
 | portals.citizen.kong.routes[7].service.plugins[1].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" (index .Values \"portals\" \"citizen\")) }}"` |  |
 | portals.citizen.kong.routes[7].service.plugins[1].additionalParameters.post_logout_redirect_uri | string | `"{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.citizen) }}/"` |  |
-| portals.citizen.kong.routes[7].service.plugins[1].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":{{ $.Values.sentinel.uselocking | default false }}, \"connect_timeout\":{{ $.Values.sentinel.connectTimeout | default 250 }}}}"` |  |
+| portals.citizen.kong.routes[7].service.plugins[1].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.citizen.kong.routes[7].service.plugins[1].create | bool | `true` |  |
 | portals.citizen.kong.routes[7].service.plugins[1].plugin | string | `"oidc"` |  |
 | portals.citizen.kong.routes[7].service.port | int | `443` |  |
@@ -1070,7 +1073,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[10].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[10].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[10].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[10].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[10].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[10].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[10].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[10].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1090,7 +1093,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[11].service.plugins[2].additionalParameters.bearer_access_token | string | `"yes"` |  |
 | portals.officer.kong.routes[11].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[11].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
-| portals.officer.kong.routes[11].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[11].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[11].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[11].service.plugins[2].plugin | string | `"oidc"` |  |
 | portals.officer.kong.routes[11].service.port | int | `443` |  |
@@ -1105,7 +1108,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[12].service.plugins[1].name | string | `"{{ .Values.kong.plugins.cors.name }}"` |  |
 | portals.officer.kong.routes[12].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[12].service.plugins[2].additionalParameters.post_logout_redirect_uri | string | `"{{ include \"common-web-app.url\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}{{ .Values.portals.officer.kong.defaultPathPrefix }}/login"` |  |
-| portals.officer.kong.routes[12].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[12].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[12].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[12].service.plugins[2].plugin | string | `"oidc"` |  |
 | portals.officer.kong.routes[12].service.port | int | `443` |  |
@@ -1351,7 +1354,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[2].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[2].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[2].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[2].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[2].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[2].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[2].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[2].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1368,7 +1371,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[3].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[3].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[3].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[3].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[3].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[3].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[3].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[3].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1385,7 +1388,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[4].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[4].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[4].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[4].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[4].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[4].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[4].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[4].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1402,7 +1405,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[5].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[5].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[5].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[5].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[5].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[5].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[5].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[5].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1419,7 +1422,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[6].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[6].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[6].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[6].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[6].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[6].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[6].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[6].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1436,7 +1439,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[7].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[7].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[7].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[7].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[7].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[7].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[7].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[7].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1453,7 +1456,7 @@ A Helm chart for Kubernetes
 | portals.officer.kong.routes[8].service.plugins[2].additionalParameters.enable_authorization | bool | `false` |  |
 | portals.officer.kong.routes[8].service.plugins[2].additionalParameters.issuers_allowed[0] | string | `"{{ template \"keycloak.modifiedUrl\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}/auth/realms/{{ template \"keycloak.realm\" (dict \"root\" $ \"portal\" .Values.portals.officer) }}"` |  |
 | portals.officer.kong.routes[8].service.plugins[2].additionalParameters.realm_roles_required[0] | string | `"{{ .Values.portals.officer.keycloak.realm }}"` |  |
-| portals.officer.kong.routes[8].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"sentinel\", \"sentinel\":{\"sentinel_master_name\":\"mymaster\", \"sentinel_db\":\"sessions\", \"sentinel_host\":\"{{- template \"sentinel.host\" $ -}}\", \"sentinel_port\":\"{{- template \"sentinel.port\" $ -}}\",\"uselocking\":false, \"connect_timeout\":250}}"` |  |
+| portals.officer.kong.routes[8].service.plugins[2].additionalParameters.session_opts | string | `"{\"cookie\":{\"samesite\":\"Lax\",\"secure\":true},\"storage\":\"redis\",\"redis\":{\"connect_timeout\":250}}"` |  |
 | portals.officer.kong.routes[8].service.plugins[2].additionalParameters.unauth_action | string | `"redirect"` |  |
 | portals.officer.kong.routes[8].service.plugins[2].create | bool | `true` |  |
 | portals.officer.kong.routes[8].service.plugins[2].plugin | string | `"oidc"` |  |
@@ -1485,8 +1488,6 @@ A Helm chart for Kubernetes
 | replicas | int | `1` |  |
 | schedulerName | string | `"default-scheduler"` |  |
 | secrets | list | `[]` |  |
-| sentinel.host | string | `"sentinel"` |  |
-| sentinel.port | int | `26379` |  |
 | serviceAccount.create | bool | `true` |  |
 | tekton-dashboard.dashboard.enabled | bool | `true` |  |
 | terminationGracePeriodSeconds | int | `30` |  |
